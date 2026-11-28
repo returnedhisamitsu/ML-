@@ -16,7 +16,6 @@ from .segmentation.clustering import segment_clients
 from .segmented_report import write_dashboard
 from .uplift.estimation import campaign_panel, compare_methods, estimate_response
 
-CASE_PAYOUT_WEIGHT = 0.7
 DEFAULT_OUTPUT_DIR = Path("submission/segmented")
 PRESENTATION_DASHBOARD = Path("outputs/reports/cashback-report.html")
 
@@ -43,20 +42,13 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     horizon = rules["evaluation_horizon_months"]
     max_categories = rules["max_categories_per_client_month"]
     budget = float(annual.sum() * horizon / 12 * rules["budget_share_of_organic_spend"])
-    alternative_weight = float(rules["lambda_client_value_weight"])
     candidates = build_candidates(annual, profiles, curve, allowed, horizon=horizon)
     candidates["net_after_payout"] = candidates["incremental_margin"] - candidates["expected_payout"]
-    candidates["case_score"] = (
-        candidates["incremental_margin"] - CASE_PAYOUT_WEIGHT * candidates["expected_payout"]
-    )
     limits = {"budget": budget, "max_categories": max_categories, "min_offers": min_offers}
     policy = choose_policy(candidates, weight=1.0, **limits)
     scenarios = {
         "Максимум прибыли после выплат": policy,
-        "Максимум дохода банка": choose_policy(candidates, weight=0.0, **limits),
-        "Формула кейса (вес 0,7)": choose_policy(candidates, weight=CASE_PAYOUT_WEIGHT, **limits),
-        f"Вариант с весом {alternative_weight:g}".replace(".", ","): choose_policy(
-            candidates, weight=alternative_weight, **limits),
+        "Максимум дохода до выплат": choose_policy(candidates, weight=0.0, **limits),
     }
     try:
         scenarios["Только 1%"] = choose_policy(
@@ -79,8 +71,13 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     category_volume = monthly.loc[monthly["month"].str.startswith("2024")].merge(
         profiles[["user_id", "segment_id"]], on="user_id", validate="many_to_one"
     ).groupby(["segment_id", "category_id"])["spend"].sum().reset_index()
-    most_used = category_volume.sort_values("spend", ascending=False).drop_duplicates("segment_id")
-    most_used = most_used.merge(categories[["category_id", "name"]], on="category_id")
+    category_spend = category_volume.merge(
+        categories[["category_id", "name"]], on="category_id", validate="many_to_one"
+    ).merge(segments[["segment_id", "clients"]], on="segment_id", validate="many_to_one")
+    category_spend["mean_annual_spend"] = category_spend["spend"] / category_spend["clients"]
+    most_used = category_spend.loc[category_spend["spend"].gt(0)].sort_values(
+        "spend", ascending=False
+    ).drop_duplicates("segment_id")
     segments = segments.merge(
         most_used[["segment_id", "name"]].rename(columns={"name": "top_category"}),
         on="segment_id", how="left",
@@ -90,8 +87,6 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
         **audit,
         "budget": budget,
         "objective": "bank_profit_after_payout",
-        "case_score_weight": CASE_PAYOUT_WEIGHT,
-        "alternative_score_weight": alternative_weight,
         "clients": len(profiles),
         "offers": len(submission),
         "reached_clients": int(submission["user_id"].nunique()),
@@ -103,13 +98,17 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
         "clustering": cluster_quality,
         "comparison": comparison,
         "segments": json.loads(segments.to_json(orient="records")),
+        "categories": categories["name"].tolist(),
+        "category_spend": json.loads(category_spend[
+            ["segment_id", "name", "mean_annual_spend"]
+        ].to_json(orient="records")),
         "scenarios": [
             {
                 "name": label,
                 "offers": int(selected["clients"].sum()),
                 **{name: float(selected[name].sum()) for name in [
                     "nominal_cost", "incremental_turnover", "incremental_margin", "expected_payout",
-                    "net_after_payout", "case_score",
+                    "net_after_payout",
                 ]},
             }
             for label, selected in scenarios.items()

@@ -28,6 +28,7 @@ body { margin:0; background:var(--canvas); color:var(--ink); font:16px/1.5 syste
 main { max-width:1200px; margin:auto; padding:44px 24px 64px }
 h1 { margin:8px 0; font-size:clamp(2.6rem,7vw,5rem); line-height:1.05; letter-spacing:-.06em }
 h2 { margin:0 0 16px; font-size:1.4rem }
+h3 { margin:0 0 4px; font-size:1.1rem }
 p { margin:.45rem 0; max-width:76ch }
 header { margin-bottom:23px }
 .status { display:inline-block; background:var(--yellow); border-radius:100px; padding:4px 12px; font-size:.875rem; font-weight:600 }
@@ -46,12 +47,20 @@ label { display:grid; gap:4px; font-size:.9rem; min-width:180px }
 select { font:inherit; color:inherit; min-height:42px; padding:5px 8px; border:1px solid #8c939c; background:var(--surface); border-radius:8px }
 select:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
 .scroll { overflow-x:auto }
+.charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin:24px 0 }
+.chart { min-width:0; margin:0; padding-top:14px; border-top:1px solid var(--border) }
+.bars { display:grid; gap:12px; margin:12px 0 0; padding:0; list-style:none }
+.bars:empty { margin:0 }
+.bar-label { display:flex; justify-content:space-between; align-items:baseline; gap:6px 12px; flex-wrap:wrap; margin-bottom:5px; font-size:.88rem }
+.bar-label strong { font-variant-numeric:tabular-nums; white-space:nowrap }
+.bar-track { height:9px; overflow:hidden; border-radius:5px; background:var(--canvas) }
+.bar-fill { display:block; height:100%; border-radius:inherit; background:var(--yellow) }
 table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
 th,td { padding:12px 10px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap }
 th { background:var(--canvas); color:var(--ink); font-weight:600; font-size:.88rem }
 .hint { color:var(--muted); font-size:.95rem }
 @media (max-width:770px) { main{ padding:28px 15px } .metric,section{ padding:14px } }
-@media (max-width:680px) { #metrics{ grid-template-columns:1fr } }
+@media (max-width:680px) { #metrics,.charts{ grid-template-columns:1fr } .charts{ gap:18px } }
 @media (max-width:380px) { .context-metrics{ grid-template-columns:1fr } }
 </style>
 </head>
@@ -72,6 +81,17 @@ th { background:var(--canvas); color:var(--ink); font-weight:600; font-size:.88r
 <div class="metrics" id="metrics"></div>
 <div class="metrics context-metrics" id="context-metrics"></div>
 <p class="hint">Номинальную стоимость считаем по покупкам 2024 года. Она расходует лимит <strong id="budget"></strong> по правилам валидатора. Ожидаемая выплата учитывает прогнозный объём покупок. Поправка к номиналу составляет <strong id="extra-cashback"></strong>.</p>
+<div class="charts">
+<figure class="chart" aria-labelledby="budget-title">
+<figcaption><h3 id="budget-title">Распределение бюджета</h3><p class="hint">Длина полосы показывает долю общего лимита.</p></figcaption>
+<ul class="bars" id="budget-bars"></ul>
+<p class="hint" id="budget-empty" hidden>Для выбранных условий предложений нет.</p>
+</figure>
+<figure class="chart" aria-labelledby="spend-title">
+<figcaption><h3 id="spend-title">Средние покупки в 2024 году</h3><p class="hint" id="spend-caption"></p></figcaption>
+<ul class="bars" id="spend-bars"></ul>
+</figure>
+</div>
 <div class="scroll"><table><thead><tr>
 <th>Сегмент</th><th>Категория</th><th>Клиенты</th><th>Ставка</th><th>Номинальная стоимость</th>
 <th>Прирост оборота</th><th>Доход банка</th><th>Ожидаемая выплата</th>
@@ -80,17 +100,18 @@ th { background:var(--canvas); color:var(--ink); font-weight:600; font-size:.88r
 </section>
 <section aria-labelledby="profiles">
 <h2 id="profiles">Профили сегментов</h2>
+<p class="hint">Активные месяцы и ведущая категория относятся к покупкам по всем категориям.</p>
 <div class="scroll"><table><thead><tr>
-<th>Сегмент</th><th>Клиенты</th><th>Средние траты за год</th><th>Активных месяцев</th><th>Ведущая категория</th>
+<th>Сегмент</th><th>Клиенты</th><th id="profile-spend-heading">Средние траты за год</th><th>Активных месяцев</th><th>Ведущая категория</th>
 </tr></thead><tbody id="profiles-body"></tbody></table></div>
 </section>
 <section>
-<h2>Сравнение сценариев</h2>
-<p class="hint">Оценка кейса в последней колонке использует вес <span id="case-weight"></span> для всех вариантов. Контрольная группа не подтверждена.</p>
+<h2>Сравнение сценариев по всему портфелю</h2>
+<p class="hint">Кейс указывает, что кэшбэк назначали случайным образом. Детали распределения и состав контрольной группы неизвестны, поэтому прогноз прибыли носит сценарный характер.</p>
 <div class="scroll"><table><thead><tr>
 <th>Цель подбора</th><th>Предложения</th><th>Номинальная стоимость</th><th>Прирост оборота</th>
 <th>Доход банка</th><th>Выплата</th><th>После выплат</th>
-<th>Оценка по формуле кейса</th></tr></thead><tbody id="scenarios"></tbody></table></div>
+</tr></thead><tbody id="scenarios"></tbody></table></div>
 </section>
 </main>
 <script>
@@ -138,6 +159,27 @@ const setMetrics = (id, values) => {
     return card;
   }));
 };
+const setBars = (id, values, maximum) => {
+  el(id).replaceChildren(...values.map(([label, value]) => {
+    const item = document.createElement("li");
+    const description = document.createElement("div");
+    description.className = "bar-label";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const amount = document.createElement("strong");
+    amount.textContent = money(value);
+    description.append(name, amount);
+    const track = document.createElement("div");
+    track.className = "bar-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.className = "bar-fill";
+    fill.style.width = (maximum > 0 ? Math.min(100, value / maximum * 100) : 0) + "%";
+    track.append(fill);
+    item.append(description, track);
+    return item;
+  }));
+};
 const render = () => {
   const segment = el("segment").value;
   const category = el("category").value;
@@ -159,24 +201,35 @@ const render = () => {
   ]);
   el("extra-cashback").textContent = money(displayedDifference(payout, nominal));
   el("filter-status").textContent = "Предложения клиентам: " + count(sum(rows, "clients"));
+  const budgetBars = [...rows].sort((a, b) => b.nominal_cost - a.nominal_cost)
+    .map((row) => [row.segment_id + " · " + row.name + " · " + row.rate_pct + "%", row.nominal_cost]);
+  setBars("budget-bars", budgetBars, data.budget);
+  el("budget-empty").hidden = budgetBars.length > 0;
+  const categorySpend = new Map(data.category_spend.filter((row) => row.name === category)
+    .map((row) => [row.segment_id, row.mean_annual_spend]));
+  const meanSpend = (row) => category ? (categorySpend.get(row.segment_id) ?? 0) : row.mean_annual_spend;
+  const visibleSegments = data.segments.filter((row) => !segment || row.segment_id === segment);
+  el("spend-caption").textContent = "На одного клиента в сегменте · " + (category || "все категории");
+  setBars("spend-bars", visibleSegments.map((row) => [row.segment_id, meanSpend(row)]),
+    Math.max(0, ...data.segments.map(meanSpend)));
   setRows("policy", rows.map((row) =>
     [row.segment_id, row.name, count(row.clients), row.rate_pct + "%", money(row.nominal_cost),
      money(row.incremental_turnover), money(row.incremental_margin), money(row.expected_payout)]
   ), 8);
-  setRows("profiles-body", data.segments.filter((row) => !segment || row.segment_id === segment)
-    .map((row) => [row.segment_id, count(row.clients), count(row.mean_annual_spend) + " ₽",
+  el("profile-spend-heading").textContent = category ? "Средние траты в категории" : "Средние траты за год";
+  setRows("profiles-body", visibleSegments
+    .map((row) => [row.segment_id, count(row.clients), money(meanSpend(row)),
                    decimal.format(row.mean_active_months), row.top_category || "—"]), 5);
 };
 addOptions("segment", data.segments.map((row) => row.segment_id));
-addOptions("category", [...new Set(data.policy.map((row) => row.name))].sort((a, b) => a.localeCompare(b, "ru")));
+addOptions("category", [...data.categories].sort((a, b) => a.localeCompare(b, "ru")));
 el("budget").textContent = money(data.budget);
-el("case-weight").textContent = decimal.format(data.case_score_weight);
 for (const id of ["segment", "category"]) el(id).addEventListener("change", render);
 setRows("scenarios", data.scenarios.map((row) =>
   [row.name, count(row.offers), money(row.nominal_cost), money(row.incremental_turnover),
    money(row.incremental_margin), money(row.expected_payout),
-   money(displayedDifference(row.incremental_margin, row.expected_payout)), money(row.case_score)]
-), 8);
+   money(displayedDifference(row.incremental_margin, row.expected_payout))]
+), 7);
 render();
 </script>
 </body></html>

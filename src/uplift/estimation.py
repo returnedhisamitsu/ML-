@@ -36,8 +36,8 @@ def estimate_response(panel: pd.DataFrame, *, min_treated: int = 20, min_clients
     references = panel.loc[panel["rate_pct"].isna()].groupby(STRATUM)["change"].agg(
         reference_change="mean", reference_cells="size"
     )
-    # These observed no-offer cells share a segment, category and month. The
-    # allocation mechanism is unknown, so the contrast is descriptive.
+    # The case states random assignment. This comparison uses no-offer cells
+    # from observed campaign participants because the eligibility protocol is unavailable.
     paired = panel.loc[panel["rate_pct"].notna()].merge(
         references.loc[references["reference_cells"].ge(10)],
         on=STRATUM, how="inner", validate="many_to_one",
