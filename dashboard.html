@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кэшбэк по сегментам</title>
+<style>
+:root { --yellow:#ffdd2d; --ink:#1a1a1a; --muted:#505761; --border:#e1e4e8; --canvas:#f6f7f8; --surface:#fff }
+* { box-sizing:border-box }
+body { margin:0; background:var(--canvas); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+main { max-width:1200px; margin:auto; padding:44px 24px 64px }
+h1 { margin:8px 0; font-size:clamp(2.6rem,7vw,5rem); line-height:1.05; letter-spacing:-.06em }
+h2 { margin:0 0 16px; font-size:1.4rem }
+h3 { margin:0 0 4px; font-size:1.1rem }
+p { margin:.45rem 0; max-width:76ch }
+header { margin-bottom:23px }
+.status { display:inline-block; background:var(--yellow); border-radius:100px; padding:4px 12px; font-size:.875rem; font-weight:600 }
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0 }
+.context-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); background:var(--canvas); border-radius:12px; padding:0 10px; }
+.metric,section { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px }
+.metric span { color:var(--muted); display:block }
+.metric strong { font-size:clamp(1.3rem,2.6vw,2.2rem); line-height:1.25; white-space:nowrap }
+.metric--profit { background:var(--yellow); border-color:var(--yellow) }
+.metric--profit span { color:var(--ink); font-weight:600 }
+.context-metrics .metric { background:transparent; border:0; padding:12px }
+.context-metrics .metric strong { font-size:1.25rem }
+section { margin-top:14px }
+.filters { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin:0 0 16px }
+label { display:grid; gap:4px; font-size:.9rem; min-width:180px }
+select { font:inherit; color:inherit; min-height:42px; padding:5px 8px; border:1px solid #8c939c; background:var(--surface); border-radius:8px }
+select:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+.scroll { overflow-x:auto }
+.charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin:24px 0 }
+.chart { min-width:0; margin:0; padding-top:14px; border-top:1px solid var(--border) }
+.bars { display:grid; gap:12px; margin:12px 0 0; padding:0; list-style:none }
+.bars:empty { margin:0 }
+.bar-label { display:flex; justify-content:space-between; align-items:baseline; gap:6px 12px; flex-wrap:wrap; margin-bottom:5px; font-size:.88rem }
+.bar-label strong { font-variant-numeric:tabular-nums; white-space:nowrap }
+.bar-track { height:9px; overflow:hidden; border-radius:5px; background:var(--canvas) }
+.bar-fill { display:block; height:100%; border-radius:inherit; background:var(--yellow) }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+th,td { padding:12px 10px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap }
+th { background:var(--canvas); color:var(--ink); font-weight:600; font-size:.88rem }
+.hint { color:var(--muted); font-size:.95rem }
+@media (max-width:770px) { main{ padding:28px 15px } .metric,section{ padding:14px } }
+@media (max-width:680px) { #metrics,.charts{ grid-template-columns:1fr } .charts{ gap:18px } }
+@media (max-width:380px) { .context-metrics{ grid-template-columns:1fr } }
+</style>
+</head>
+<body><main>
+<header>
+<span class="status">Официальный валидатор пройден</span>
+<h1>Кэшбэк по сегментам</h1>
+<p>Октябрь–декабрь 2025 года. Цель — максимальная прибыль после выплаты кэшбэка. В каждом сегменте можно выбрать до трёх категорий.</p>
+</header>
+<section aria-labelledby="portfolio">
+<h2 id="portfolio">Предложения</h2>
+<div class="filters">
+<label>Сегмент<select id="segment"><option value="">Все сегменты</option></select></label>
+<label>Категория<select id="category"><option value="">Все категории</option></select></label>
+<p id="filter-status" class="hint" role="status"></p>
+</div>
+<p class="hint">Прибыль = дополнительный доход банка − ожидаемая выплата кэшбэка.</p>
+<div class="metrics" id="metrics"></div>
+<div class="metrics context-metrics" id="context-metrics"></div>
+<p class="hint">Номинальную стоимость считаем по покупкам 2024 года. Она расходует лимит <strong id="budget"></strong> по правилам валидатора. Ожидаемая выплата учитывает прогнозный объём покупок. Поправка к номиналу составляет <strong id="extra-cashback"></strong>.</p>
+<div class="charts">
+<figure class="chart" aria-labelledby="budget-title">
+<figcaption><h3 id="budget-title">Распределение бюджета</h3><p class="hint">Длина полосы показывает долю общего лимита.</p></figcaption>
+<ul class="bars" id="budget-bars"></ul>
+<p class="hint" id="budget-empty" hidden>Для выбранных условий предложений нет.</p>
+</figure>
+<figure class="chart" aria-labelledby="spend-title">
+<figcaption><h3 id="spend-title">Средние покупки в 2024 году</h3><p class="hint" id="spend-caption"></p></figcaption>
+<ul class="bars" id="spend-bars"></ul>
+</figure>
+</div>
+<div class="scroll"><table><thead><tr>
+<th>Сегмент</th><th>Категория</th><th>Клиенты</th><th>Ставка</th><th>Номинальная стоимость</th>
+<th>Прирост оборота</th><th>Доход банка</th><th>Ожидаемая выплата</th>
+</tr></thead><tbody id="policy"></tbody></table></div>
+<p class="hint">Общие суммы дохода и выплаты считаем до округления отдельных строк.</p>
+</section>
+<section aria-labelledby="profiles">
+<h2 id="profiles">Профили сегментов</h2>
+<p class="hint">Активные месяцы и ведущая категория относятся к покупкам по всем категориям.</p>
+<div class="scroll"><table><thead><tr>
+<th>Сегмент</th><th>Клиенты</th><th id="profile-spend-heading">Средние траты за год</th><th>Активных месяцев</th><th>Ведущая категория</th>
+</tr></thead><tbody id="profiles-body"></tbody></table></div>
+</section>
+<section>
+<h2>Сравнение сценариев по всему портфелю</h2>
+<p class="hint">Кейс указывает, что кэшбэк назначали случайным образом. Детали распределения и состав контрольной группы неизвестны, поэтому прогноз прибыли носит сценарный характер.</p>
+<div class="scroll"><table><thead><tr>
+<th>Цель подбора</th><th>Предложения</th><th>Номинальная стоимость</th><th>Прирост оборота</th>
+<th>Доход банка</th><th>Выплата</th><th>После выплат</th>
+</tr></thead><tbody id="scenarios"></tbody></table></div>
+</section>
+</main>
+<script>
+const data = {"transaction_rows": 2959621, "failed_rows": 47092, "refund_rows": 142327, "missing_category_rows": 0, "zero_amount_rows": 2366, "campaign_cashback_observed_rows": 1269405, "campaign_cashback_nonzero_rows": 59699, "campaign_cashback_rub": 1800850.93, "budget": 383128.1530875, "objective": "bank_profit_after_payout", "clients": 1535, "offers": 4500, "reached_clients": 1500, "assigned_cells": 13658, "reference_cells": 136866, "zero_spend_cells": 57307, "observed_client_months": 6842, "supported_combinations": 204, "clustering": [{"k": 2, "silhouette": 0.2291474301340189, "smallest_segment": 716, "selected": true}, {"k": 3, "silhouette": 0.18802849484447445, "smallest_segment": 347}, {"k": 4, "silhouette": 0.16449939744977238, "smallest_segment": 279}, {"k": 5, "silhouette": 0.15478648675004478, "smallest_segment": 186}, {"k": 6, "silhouette": 0.1490725492199326, "smallest_segment": 131}, {"k": 8, "silhouette": 0.1404814679452392, "smallest_segment": 102}], "comparison": {"overlap": 186, "train_combinations": 192, "test_combinations": 191, "zero": 1.3321709125547332, "historical": 0.9119454434536037, "adjusted": 0.9010333619466281, "shrunk": 0.8957645373747698}, "segments": [{"segment_id": "S00", "clients": 17, "mean_income_rub": 901029.4117647059, "mean_annual_spend": 0.0, "mean_purchases": 0.0, "mean_active_months": 0.0, "top_category": null}, {"segment_id": "S01", "clients": 18, "mean_income_rub": 1191894.4444444445, "mean_annual_spend": 165665.58, "mean_purchases": 203.4444444444, "mean_active_months": 2.8333333333, "top_category": "Не участвует в кэшбеке"}, {"segment_id": "S02", "clients": 716, "mean_income_rub": 863809.014084507, "mean_annual_spend": 311207.0055167598, "mean_purchases": 712.4301675978, "mean_active_months": 11.9134078212, "top_category": "Путешествия"}, {"segment_id": "S03", "clients": 784, "mean_income_rub": 1341849.6798975673, "mean_annual_spend": 593673.8317729592, "mean_purchases": 1362.3443877551, "mean_active_months": 12.0, "top_category": "Универмаги и дискаунтеры"}], "categories": ["Супермаркеты", "Магазины у дома", "Универмаги и дискаунтеры", "АЗС", "Рестораны и бары", "Фастфуд", "Аптеки", "Платные дороги", "Такси", "Общественный транспорт", "Автосервис и запчасти", "ЖКХ", "Связь", "Цифровые сервисы и ТВ", "Дом и ремонт", "Электроника", "Одежда и обувь", "Красота и уход", "Здоровье и медицина", "Развлечения", "Хобби, книги и спорт", "Путешествия", "Прочее", "Не участвует в кэшбеке"], "category_spend": [{"segment_id": "S01", "name": "Супермаркеты", "mean_annual_spend": 12727.4005555556}, {"segment_id": "S01", "name": "Магазины у дома", "mean_annual_spend": 12014.4372222222}, {"segment_id": "S01", "name": "Универмаги и дискаунтеры", "mean_annual_spend": 21022.1783333333}, {"segment_id": "S01", "name": "АЗС", "mean_annual_spend": 14359.7522222222}, {"segment_id": "S01", "name": "Рестораны и бары", "mean_annual_spend": 4860.605}, {"segment_id": "S01", "name": "Фастфуд", "mean_annual_spend": 2008.2077777778}, {"segment_id": "S01", "name": "Аптеки", "mean_annual_spend": 11221.4427777778}, {"segment_id": "S01", "name": "Платные дороги", "mean_annual_spend": 3109.4466666667}, {"segment_id": "S01", "name": "Такси", "mean_annual_spend": 75.27}, {"segment_id": "S01", "name": "Общественный транспорт", "mean_annual_spend": 660.6283333333}, {"segment_id": "S01", "name": "Автосервис и запчасти", "mean_annual_spend": 8972.2405555556}, {"segment_id": "S01", "name": "ЖКХ", "mean_annual_spend": 9020.5155555556}, {"segment_id": "S01", "name": "Связь", "mean_annual_spend": 3696.8994444444}, {"segment_id": "S01", "name": "Цифровые сервисы и ТВ", "mean_annual_spend": 609.505}, {"segment_id": "S01", "name": "Дом и ремонт", "mean_annual_spend": 3107.8455555556}, {"segment_id": "S01", "name": "Электроника", "mean_annual_spend": 405.96}, {"segment_id": "S01", "name": "Одежда и обувь", "mean_annual_spend": 758.0544444444}, {"segment_id": "S01", "name": "Красота и уход", "mean_annual_spend": 2887.8177777778}, {"segment_id": "S01", "name": "Здоровье и медицина", "mean_annual_spend": 5833.7177777778}, {"segment_id": "S01", "name": "Развлечения", "mean_annual_spend": 1679.5194444444}, {"segment_id": "S01", "name": "Хобби, книги и спорт", "mean_annual_spend": 2593.2827777778}, {"segment_id": "S01", "name": "Путешествия", "mean_annual_spend": 20569.1066666667}, {"segment_id": "S01", "name": "Прочее", "mean_annual_spend": 2150.3522222222}, {"segment_id": "S01", "name": "Не участвует в кэшбеке", "mean_annual_spend": 21321.3938888889}, {"segment_id": "S02", "name": "Супермаркеты", "mean_annual_spend": 16742.0975}, {"segment_id": "S02", "name": "Магазины у дома", "mean_annual_spend": 18114.8843296089}, {"segment_id": "S02", "name": "Универмаги и дискаунтеры", "mean_annual_spend": 32224.611801676}, {"segment_id": "S02", "name": "АЗС", "mean_annual_spend": 23455.7315363129}, {"segment_id": "S02", "name": "Рестораны и бары", "mean_annual_spend": 12492.2048603352}, {"segment_id": "S02", "name": "Фастфуд", "mean_annual_spend": 5018.9154608939}, {"segment_id": "S02", "name": "Аптеки", "mean_annual_spend": 13984.3817039106}, {"segment_id": "S02", "name": "Платные дороги", "mean_annual_spend": 2814.1098463687}, {"segment_id": "S02", "name": "Такси", "mean_annual_spend": 1889.2618435754}, {"segment_id": "S02", "name": "Общественный транспорт", "mean_annual_spend": 1811.9573324022}, {"segment_id": "S02", "name": "Автосервис и запчасти", "mean_annual_spend": 13390.3925977654}, {"segment_id": "S02", "name": "ЖКХ", "mean_annual_spend": 20681.298198324}, {"segment_id": "S02", "name": "Связь", "mean_annual_spend": 17557.9300418994}, {"segment_id": "S02", "name": "Цифровые сервисы и ТВ", "mean_annual_spend": 5915.3101955307}, {"segment_id": "S02", "name": "Дом и ремонт", "mean_annual_spend": 7221.7333519553}, {"segment_id": "S02", "name": "Электроника", "mean_annual_spend": 1186.7431564246}, {"segment_id": "S02", "name": "Одежда и обувь", "mean_annual_spend": 3655.2932960894}, {"segment_id": "S02", "name": "Красота и уход", "mean_annual_spend": 3521.643226257}, {"segment_id": "S02", "name": "Здоровье и медицина", "mean_annual_spend": 13623.6309497207}, {"segment_id": "S02", "name": "Развлечения", "mean_annual_spend": 5832.8540502793}, {"segment_id": "S02", "name": "Хобби, книги и спорт", "mean_annual_spend": 3291.3466061453}, {"segment_id": "S02", "name": "Путешествия", "mean_annual_spend": 45165.8945670391}, {"segment_id": "S02", "name": "Прочее", "mean_annual_spend": 7604.5750418994}, {"segment_id": "S02", "name": "Не участвует в кэшбеке", "mean_annual_spend": 34010.2040223464}, {"segment_id": "S03", "name": "Супермаркеты", "mean_annual_spend": 39689.0935076531}, {"segment_id": "S03", "name": "Магазины у дома", "mean_annual_spend": 32297.8212372449}, {"segment_id": "S03", "name": "Универмаги и дискаунтеры", "mean_annual_spend": 72066.1973341837}, {"segment_id": "S03", "name": "АЗС", "mean_annual_spend": 45953.7248214286}, {"segment_id": "S03", "name": "Рестораны и бары", "mean_annual_spend": 30827.4039158163}, {"segment_id": "S03", "name": "Фастфуд", "mean_annual_spend": 12237.8426147959}, {"segment_id": "S03", "name": "Аптеки", "mean_annual_spend": 33240.2120153061}, {"segment_id": "S03", "name": "Платные дороги", "mean_annual_spend": 26344.1458035714}, {"segment_id": "S03", "name": "Такси", "mean_annual_spend": 16416.7960204082}, {"segment_id": "S03", "name": "Общественный транспорт", "mean_annual_spend": 11308.6392219388}, {"segment_id": "S03", "name": "Автосервис и запчасти", "mean_annual_spend": 29544.7981887755}, {"segment_id": "S03", "name": "ЖКХ", "mean_annual_spend": 23840.7408928571}, {"segment_id": "S03", "name": "Связь", "mean_annual_spend": 20874.1749744898}, {"segment_id": "S03", "name": "Цифровые сервисы и ТВ", "mean_annual_spend": 7533.0683673469}, {"segment_id": "S03", "name": "Дом и ремонт", "mean_annual_spend": 15221.2078061224}, {"segment_id": "S03", "name": "Электроника", "mean_annual_spend": 1663.7077933673}, {"segment_id": "S03", "name": "Одежда и обувь", "mean_annual_spend": 6669.4300510204}, {"segment_id": "S03", "name": "Красота и уход", "mean_annual_spend": 4542.4404336735}, {"segment_id": "S03", "name": "Здоровье и медицина", "mean_annual_spend": 16281.6054081633}, {"segment_id": "S03", "name": "Развлечения", "mean_annual_spend": 7233.9783290816}, {"segment_id": "S03", "name": "Хобби, книги и спорт", "mean_annual_spend": 8608.6333290816}, {"segment_id": "S03", "name": "Путешествия", "mean_annual_spend": 54020.3811479592}, {"segment_id": "S03", "name": "Прочее", "mean_annual_spend": 10546.5323214286}, {"segment_id": "S03", "name": "Не участвует в кэшбеке", "mean_annual_spend": 66711.2562372449}], "scenarios": [{"name": "Максимум прибыли после выплат", "offers": 4500, "nominal_cost": 154990.04, "incremental_turnover": 8772961.621565705, "incremental_margin": 336790.63135876023, "expected_payout": 258756.7596848391, "net_after_payout": 78033.8716739211}, {"name": "Максимум дохода до выплат", "offers": 4500, "nominal_cost": 378789.69920000003, "incremental_turnover": 17652226.396381896, "incremental_margin": 689417.7533086003, "expected_payout": 669071.8625864191, "net_after_payout": 20345.890722181073}, {"name": "Только 1%", "offers": 4500, "nominal_cost": 141488.43555000002, "incremental_turnover": 7708867.189763779, "incremental_margin": 294226.8540866832, "expected_payout": 218577.10744763777, "net_after_payout": 75649.74663904539}], "policy": [{"segment_id": "S02", "name": "Дом и ремонт", "clients": 716, "rate_pct": 1, "nominal_cost": 13153.4075, "incremental_turnover": 1283721.7755979993, "incremental_margin": 38511.65326794, "expected_payout": 25990.62525598}, {"segment_id": "S02", "name": "Одежда и обувь", "clients": 716, "rate_pct": 1, "nominal_cost": 6758.165425, "incremental_turnover": 445572.5100347216, "incremental_margin": 17822.9004013889, "expected_payout": 11213.8905253472}, {"segment_id": "S02", "name": "Путешествия", "clients": 716, "rate_pct": 1, "nominal_cost": 81852.95845, "incremental_turnover": 3800059.5877554743, "incremental_margin": 152002.383510219, "expected_payout": 119853.5543275547}, {"segment_id": "S03", "name": "Одежда и обувь", "clients": 784, "rate_pct": 2, "nominal_cost": 27003.2089, "incremental_turnover": 1603710.346918208, "incremental_margin": 64148.4138767283, "expected_payout": 59077.4158383642}, {"segment_id": "S03", "name": "Красота и уход", "clients": 784, "rate_pct": 1, "nominal_cost": 9070.786625, "incremental_turnover": 690887.1258408544, "incremental_margin": 31089.9206628384, "expected_payout": 15979.6578834085}, {"segment_id": "S03", "name": "Хобби, книги и спорт", "clients": 784, "rate_pct": 1, "nominal_cost": 17151.5131, "incremental_turnover": 949010.275418447, "incremental_margin": 33215.3596396456, "expected_payout": 26641.6158541845}]};
+const el = (id) => document.getElementById(id);
+const integer = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 0});
+const decimal = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 1});
+const currency = new Intl.NumberFormat("ru-RU", {style:"currency", currency:"RUB"});
+const count = (value) => integer.format(value);
+const money = (value) => currency.format(value);
+const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
+// Match the displayed arithmetic when each amount is rounded to kopecks.
+const displayedKopecks = (amount) => {
+  const parts = currency.formatToParts(amount);
+  const digits = parts.filter(({type}) => type === "integer" || type === "fraction")
+    .map(({value}) => value).join("");
+  return (parts.some(({type}) => type === "minusSign") ? -1 : 1) * Number(digits);
+};
+const displayedDifference = (left, right) => (displayedKopecks(left) - displayedKopecks(right)) / 100;
+const addOptions = (id, values) => {
+  for (const value of values) el(id).add(new Option(value, value));
+};
+const setRows = (id, rows, columns) => {
+  const body = el(id);
+  body.replaceChildren();
+  if (rows.length === 0) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = columns;
+    cell.textContent = "Нет предложений для выбранных фильтров";
+  }
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+};
+const setMetrics = (id, values) => {
+  el(id).replaceChildren(...values.map(([label, value, highlighted]) => {
+    const card = document.createElement("div");
+    card.className = highlighted ? "metric metric--profit" : "metric";
+    const text = document.createElement("span");
+    const number = document.createElement("strong");
+    text.textContent = label;
+    number.textContent = value;
+    card.append(text, number);
+    return card;
+  }));
+};
+const setBars = (id, values, maximum) => {
+  el(id).replaceChildren(...values.map(([label, value]) => {
+    const item = document.createElement("li");
+    const description = document.createElement("div");
+    description.className = "bar-label";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const amount = document.createElement("strong");
+    amount.textContent = money(value);
+    description.append(name, amount);
+    const track = document.createElement("div");
+    track.className = "bar-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.className = "bar-fill";
+    fill.style.width = (maximum > 0 ? Math.min(100, value / maximum * 100) : 0) + "%";
+    track.append(fill);
+    item.append(description, track);
+    return item;
+  }));
+};
+const render = () => {
+  const segment = el("segment").value;
+  const category = el("category").value;
+  const rows = data.policy.filter((row) =>
+    (!segment || row.segment_id === segment) && (!category || row.name === category)
+  );
+  const reached = new Map(rows.map((row) => [row.segment_id, row.clients]));
+  const nominal = sum(rows, "nominal_cost");
+  const income = sum(rows, "incremental_margin");
+  const payout = sum(rows, "expected_payout");
+  setMetrics("metrics", [
+    ["Дополнительный доход банка", money(income)],
+    ["Ожидаемая выплата кэшбэка", money(payout)],
+    ["Прибыль по сценарию", money(displayedDifference(income, payout)), true],
+  ]);
+  setMetrics("context-metrics", [
+    ["Номинальная стоимость для лимита", money(nominal)],
+    ["Клиенты с предложением", count([...reached.values()].reduce((a, b) => a + b, 0))],
+  ]);
+  el("extra-cashback").textContent = money(displayedDifference(payout, nominal));
+  el("filter-status").textContent = "Предложения клиентам: " + count(sum(rows, "clients"));
+  const budgetBars = [...rows].sort((a, b) => b.nominal_cost - a.nominal_cost)
+    .map((row) => [row.segment_id + " · " + row.name + " · " + row.rate_pct + "%", row.nominal_cost]);
+  setBars("budget-bars", budgetBars, data.budget);
+  el("budget-empty").hidden = budgetBars.length > 0;
+  const categorySpend = new Map(data.category_spend.filter((row) => row.name === category)
+    .map((row) => [row.segment_id, row.mean_annual_spend]));
+  const meanSpend = (row) => category ? (categorySpend.get(row.segment_id) ?? 0) : row.mean_annual_spend;
+  const visibleSegments = data.segments.filter((row) => !segment || row.segment_id === segment);
+  el("spend-caption").textContent = "На одного клиента в сегменте · " + (category || "все категории");
+  setBars("spend-bars", visibleSegments.map((row) => [row.segment_id, meanSpend(row)]),
+    Math.max(0, ...data.segments.map(meanSpend)));
+  setRows("policy", rows.map((row) =>
+    [row.segment_id, row.name, count(row.clients), row.rate_pct + "%", money(row.nominal_cost),
+     money(row.incremental_turnover), money(row.incremental_margin), money(row.expected_payout)]
+  ), 8);
+  el("profile-spend-heading").textContent = category ? "Средние траты в категории" : "Средние траты за год";
+  setRows("profiles-body", visibleSegments
+    .map((row) => [row.segment_id, count(row.clients), money(meanSpend(row)),
+                   decimal.format(row.mean_active_months), row.top_category || "—"]), 5);
+};
+addOptions("segment", data.segments.map((row) => row.segment_id));
+addOptions("category", [...data.categories].sort((a, b) => a.localeCompare(b, "ru")));
+el("budget").textContent = money(data.budget);
+for (const id of ["segment", "category"]) el(id).addEventListener("change", render);
+setRows("scenarios", data.scenarios.map((row) =>
+  [row.name, count(row.offers), money(row.nominal_cost), money(row.incremental_turnover),
+   money(row.incremental_margin), money(row.expected_payout),
+   money(displayedDifference(row.incremental_margin, row.expected_payout))]
+), 7);
+render();
+</script>
+</body></html>
