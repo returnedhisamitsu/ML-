@@ -42,6 +42,28 @@ def test_bank_revenue_objective_can_prefer_fewer_clients():
     assert net["objective_value"].iloc[0] == 40
 
 
+def test_profit_portfolio_can_leave_category_slots_and_budget_unused():
+    candidates = pd.DataFrame([
+        ("S01", 10, 1, 10, 10, 50, 20),
+        ("S01", 11, 1, 10, 10, 10, 10),
+        ("S01", 12, 1, 10, 10, 10, 11),
+        ("S02", 10, 1, 10, 10, 30, 20),
+        ("S02", 11, 1, 10, 10, 25, 20),
+        ("S02", 12, 1, 10, 10, 1, 20),
+        ("S03", 10, 1, 10, 10, 5, 20),
+    ], columns=[
+        "segment_id", "category_id", "rate_pct", "clients", "nominal_cost",
+        "incremental_margin", "expected_payout",
+    ])
+    limits = {"budget": 100, "max_categories": 3, "min_offers": 0, "weight": 1.0}
+    policy = choose_policy(candidates, **limits)
+
+    assert policy.groupby("segment_id").size().to_dict() == {"S01": 1, "S02": 2}
+    assert policy["objective_value"].sum() == 45
+    assert policy["nominal_cost"].sum() == 30
+    assert choose_policy(candidates.loc[candidates["segment_id"].eq("S03")], **limits).empty
+
+
 def test_campaign_estimate_retains_zero_purchases_and_removes_reference_drift():
     users = pd.DataFrame({"user_id": range(1, 12), "segment_id": "S01"})
     categories = pd.DataFrame({"category_id": [10, 11]})

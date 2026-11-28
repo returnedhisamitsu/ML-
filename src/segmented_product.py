@@ -48,17 +48,17 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
         candidates["incremental_margin"] - CASE_PAYOUT_WEIGHT * candidates["expected_payout"]
     )
     limits = {"budget": budget, "max_categories": max_categories, "min_offers": min_offers}
-    policy = choose_policy(candidates, weight=0.0, **limits)
+    policy = choose_policy(candidates, weight=1.0, **limits)
     scenarios = {
-        "Максимум дохода банка": policy,
-        "Максимум после выплат": choose_policy(candidates, weight=1.0, **limits),
+        "Максимум прибыли после выплат": policy,
+        "Максимум дохода банка": choose_policy(candidates, weight=0.0, **limits),
         "Формула кейса (вес 0,7)": choose_policy(candidates, weight=CASE_PAYOUT_WEIGHT, **limits),
         f"Вариант с весом {alternative_weight:g}".replace(".", ","): choose_policy(
             candidates, weight=alternative_weight, **limits),
     }
     try:
         scenarios["Только 1%"] = choose_policy(
-            candidates.loc[candidates["rate_pct"].eq(1)], weight=0.0, **limits,
+            candidates.loc[candidates["rate_pct"].eq(1)], weight=1.0, **limits,
         )
     except ValueError:
         # A feasible main policy may use only combinations supported at other rates.
@@ -87,7 +87,7 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     summary = {
         **audit,
         "budget": budget,
-        "objective": "bank_revenue",
+        "objective": "bank_profit_after_payout",
         "case_score_weight": CASE_PAYOUT_WEIGHT,
         "alternative_score_weight": alternative_weight,
         "clients": len(profiles),
@@ -138,7 +138,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("submission/segmented"))
-    parser.add_argument("--min-offers", type=int, default=300)
+    parser.add_argument("--min-offers", type=int, default=0, help="Optional lower bound on submission rows")
     args = parser.parse_args()
     build_portfolio(args.data.resolve(), args.output_dir, min_offers=args.min_offers)
 

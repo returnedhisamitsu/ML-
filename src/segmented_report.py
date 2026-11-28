@@ -50,7 +50,7 @@ th { color:#385e50; font-weight:600; font-size:.88rem }
 <header>
 <span class="status">Официальный валидатор пройден</span>
 <h1>Кэшбэк по сегментам</h1>
-<p>Октябрь–декабрь 2025 года. Цель подбора — максимум дополнительного дохода банка в рамках бюджета. Клиенты одного сегмента получают одинаковые категории и ставки.</p>
+<p>Октябрь–декабрь 2025 года. Цель — максимальная прибыль после выплаты кэшбэка. В каждом сегменте можно выбрать до трёх категорий.</p>
 </header>
 <section aria-labelledby="portfolio">
 <h2 id="portfolio">Предложения</h2>
@@ -113,8 +113,8 @@ const render = () => {
   );
   const reached = new Map(rows.map((row) => [row.segment_id, row.clients]));
   const metrics = [
+    ["Прибыль по сценарию", money(sum(rows, "net_after_payout"))],
     ["Дополнительный доход банка", money(sum(rows, "incremental_margin"))],
-    ["Результат после выплат", money(sum(rows, "net_after_payout"))],
     ["Номинальная стоимость", money(sum(rows, "nominal_cost"))],
     ["Клиенты с предложением", count([...reached.values()].reduce((a, b) => a + b, 0))],
   ];

@@ -29,9 +29,16 @@ def choose_policy(
     candidates: pd.DataFrame, *, budget: float, max_categories: int, min_offers: int, weight: float,
 ) -> pd.DataFrame:
     """Maximize bank revenue less the given weight of expected cashback payouts."""
+    objective = candidates["incremental_margin"] - weight * candidates["expected_payout"]
+    if min_offers == 0:
+        # With only upper bounds, zero or negative contributions are never needed.
+        positive = objective.gt(0)
+        candidates = candidates.loc[positive]
+        objective = objective.loc[positive]
+        if candidates.empty:
+            return candidates.assign(objective_value=objective)
     if candidates.empty:
         raise ValueError("No offer rates have adequate campaign history.")
-    objective = candidates["incremental_margin"] - weight * candidates["expected_payout"]
     by_segment = pd.get_dummies(candidates["segment_id"], dtype=float).to_numpy().T
     pairs = candidates["segment_id"] + "/" + candidates["category_id"].astype(str)
     by_pair = pd.get_dummies(pairs, dtype=float).to_numpy().T
