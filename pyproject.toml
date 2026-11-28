@@ -1,0 +1,13 @@
+[project]
+name = "cashback-optimization-hackathon"
+version = "0.1.0"
+description = "Cashback analysis, uplift, segmentation and optimization"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

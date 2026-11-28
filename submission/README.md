@@ -1,0 +1,1 @@
+# Submission\n\nФинальный submission.csv формируется после оптимизации и должен пройти check_submission.py. CSV исключён из Git по умолчанию.\n

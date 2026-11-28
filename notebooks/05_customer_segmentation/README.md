@@ -1,0 +1,1 @@
+# 05 — Customer Segmentation\n\nBaseline по банковским сегментам и поведенческие кластеры.\n
