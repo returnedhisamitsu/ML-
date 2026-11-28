@@ -28,5 +28,6 @@ outputs/reports/*
 submission/*.csv
 submission/*.html
 submission/demo/
+submission/segmented/
 submission/.cashback-*/
 !submission/README.md
