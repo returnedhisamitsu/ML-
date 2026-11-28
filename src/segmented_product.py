@@ -17,6 +17,8 @@ from .segmented_report import write_dashboard
 from .uplift.estimation import campaign_panel, compare_methods, estimate_response
 
 CASE_PAYOUT_WEIGHT = 0.7
+DEFAULT_OUTPUT_DIR = Path("submission/segmented")
+PRESENTATION_DASHBOARD = Path("outputs/reports/cashback-report.html")
 
 
 def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
@@ -137,10 +139,17 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, default=Path("submission/segmented"))
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--min-offers", type=int, default=0, help="Optional lower bound on submission rows")
     args = parser.parse_args()
     build_portfolio(args.data.resolve(), args.output_dir, min_offers=args.min_offers)
+    if args.output_dir.resolve() == DEFAULT_OUTPUT_DIR.resolve():
+        PRESENTATION_DASHBOARD.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=PRESENTATION_DASHBOARD.parent) as scratch:
+            dashboard = Path(scratch) / PRESENTATION_DASHBOARD.name
+            shutil.copyfile(args.output_dir / "dashboard.html", dashboard)
+            dashboard.replace(PRESENTATION_DASHBOARD)
+        print(f"Дашборд для показа: {PRESENTATION_DASHBOARD}")
 
 
 if __name__ == "__main__":

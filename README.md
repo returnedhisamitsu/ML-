@@ -11,7 +11,7 @@ python -m src.segmented_product --data "/путь/к/hackathon_cashback"
 
 Команда проверяет новый файл у официального валидатора. Результаты появятся в `submission/segmented/` и останутся локальными.
 
-- `dashboard.html` — отчёт с фильтрами по сегменту и категории.
+- `dashboard.html` — отчёт с фильтрами по сегменту и категории. Обычный запуск также обновляет файл для показа `outputs/reports/cashback-report.html`.
 - `submission.csv` — файл для сдачи. Клиенты одного сегмента получают одинаковый набор категорий и ставок.
 - `analysis.json`, `segment_profiles.csv`, `campaign_response.csv`, `segment_policy.csv` — проверяемые промежуточные и итоговые результаты.
 - `client_features_2024.csv` и `segment_assignments.csv` — признаки и назначения по клиентам.

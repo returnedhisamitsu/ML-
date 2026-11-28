@@ -1,8 +1,33 @@
+import sys
+
 import pandas as pd
 import pytest
 
+from src import segmented_product
 from src.optimization.segment_policy import choose_policy, expand_policy
 from src.uplift.estimation import campaign_panel, estimate_response
+
+
+@pytest.mark.parametrize("custom_output", [False, True])
+def test_default_run_refreshes_dashboard_used_for_presentation(tmp_path, monkeypatch, custom_output):
+    monkeypatch.chdir(tmp_path)
+    arguments = ["segmented_product", "--data", "."]
+    if custom_output:
+        arguments.extend(["--output-dir", "other-results"])
+    monkeypatch.setattr(sys, "argv", arguments)
+    presentation = tmp_path / segmented_product.PRESENTATION_DASHBOARD
+    presentation.parent.mkdir(parents=True)
+    presentation.write_text("previous report", encoding="utf-8")
+
+    def generate_report(data, output, *, min_offers):
+        output.mkdir(parents=True)
+        (output / "dashboard.html").write_text("new report", encoding="utf-8")
+
+    monkeypatch.setattr(segmented_product, "build_portfolio", generate_report)
+    segmented_product.main()
+
+    expected = "previous report" if custom_output else "new report"
+    assert presentation.read_text(encoding="utf-8") == expected
 
 
 def test_capped_portfolio_uses_same_categories_and_rates_for_all_members():
