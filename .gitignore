@@ -26,4 +26,7 @@ outputs/reports/*
 
 # Локальные submission-файлы
 submission/*.csv
+submission/*.html
+submission/demo/
+submission/.cashback-*/
 !submission/README.md

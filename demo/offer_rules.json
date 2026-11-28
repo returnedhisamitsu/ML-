@@ -1,0 +1,6 @@
+{
+  "max_categories_per_client_month": 3,
+  "rate_grid_pct": [1, 2, 3, 5, 7, 10],
+  "budget_share_of_organic_spend": 0.0025,
+  "evaluation_horizon_months": 3
+}
