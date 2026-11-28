@@ -28,9 +28,10 @@ def build_candidates(
 def choose_policy(
     candidates: pd.DataFrame, *, budget: float, max_categories: int, min_offers: int, weight: float,
 ) -> pd.DataFrame:
+    """Maximize bank revenue less the given weight of expected cashback payouts."""
     if candidates.empty:
         raise ValueError("No offer rates have adequate campaign history.")
-    scores = candidates["incremental_margin"] - weight * candidates["expected_payout"]
+    objective = candidates["incremental_margin"] - weight * candidates["expected_payout"]
     by_segment = pd.get_dummies(candidates["segment_id"], dtype=float).to_numpy().T
     pairs = candidates["segment_id"] + "/" + candidates["category_id"].astype(str)
     by_pair = pd.get_dummies(pairs, dtype=float).to_numpy().T
@@ -38,15 +39,16 @@ def choose_policy(
     lower = np.r_[-np.inf, min_offers, np.full(len(by_segment) + len(by_pair), -np.inf)]
     upper = np.r_[1.0, np.inf, np.full(len(by_segment), max_categories), np.ones(len(by_pair))]
     result = milp(
-        -scores.to_numpy(),
+        -objective.to_numpy(),
         integrality=np.ones(len(candidates)),
         bounds=Bounds(0, 1),
         constraints=LinearConstraint(rows, lower, upper),
+        options={"mip_rel_gap": 0.0},
     )
     if not result.success:
         raise ValueError(f"Could not choose a valid segment policy: {result.message}")
     selected = candidates.loc[result.x > 0.5].copy()
-    selected["score"] = scores.loc[selected.index]
+    selected["objective_value"] = objective.loc[selected.index]
     if selected["nominal_cost"].sum() > budget * (1 + 1e-9):
         raise ValueError("Selected policy exceeds the official budget.")
     return selected

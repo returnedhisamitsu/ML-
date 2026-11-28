@@ -9,7 +9,7 @@ import pandas as pd
 def write_dashboard(path: Path, summary: dict, policy: pd.DataFrame) -> None:
     rows = policy[[
         "segment_id", "name", "clients", "rate_pct", "nominal_cost",
-        "incremental_turnover", "expected_payout", "score",
+        "incremental_turnover", "incremental_margin", "expected_payout", "net_after_payout",
     ]]
     data = json.dumps({**summary, "policy": json.loads(rows.to_json(orient="records"))}, ensure_ascii=False)
     path.write_text(PAGE.replace("/*DATA*/{}", data.replace("<", "\\u003c")), encoding="utf-8")
@@ -50,7 +50,7 @@ th { color:#385e50; font-weight:600; font-size:.88rem }
 <header>
 <span class="status">Официальный валидатор пройден</span>
 <h1>Кэшбэк по сегментам</h1>
-<p>Октябрь–декабрь 2025 года. Клиенты одного сегмента получают одинаковые категории и ставки.</p>
+<p>Октябрь–декабрь 2025 года. Цель подбора — максимум дополнительного дохода банка в рамках бюджета. Клиенты одного сегмента получают одинаковые категории и ставки.</p>
 </header>
 <section aria-labelledby="portfolio">
 <h2 id="portfolio">Предложения</h2>
@@ -60,10 +60,10 @@ th { color:#385e50; font-weight:600; font-size:.88rem }
 <p id="filter-status" class="hint" role="status"></p>
 </div>
 <div class="metrics" id="metrics"></div>
-<p class="hint">Бюджет по валидатору — <span id="budget"></span>. Прирост оборота — сценарная оценка по истории кампаний.</p>
+<p class="hint">Бюджет по валидатору — <span id="budget"></span>. Доход, выплаты и результат после выплат рассчитаны по сценарию реакции на кэшбэк.</p>
 <div class="scroll"><table><thead><tr>
 <th>Сегмент</th><th>Категория</th><th>Клиенты</th><th>Ставка</th><th>Номинальная стоимость</th>
-<th>Сценарный прирост</th><th>Сценарная выплата</th>
+<th>Прирост оборота</th><th>Доход банка</th><th>Выплата</th>
 </tr></thead><tbody id="policy"></tbody></table></div>
 </section>
 <section aria-labelledby="profiles">
@@ -74,9 +74,10 @@ th { color:#385e50; font-weight:600; font-size:.88rem }
 </section>
 <section>
 <h2>Сравнение сценариев</h2>
-<p class="hint">Оценка по формуле кейса зависит от предположения о реакции и веса выплаты. Контрольная группа не подтверждена.</p>
+<p class="hint">Результат после выплат равен доходу банка за вычетом полной суммы кэшбэка. Оценка кейса в последней колонке использует вес <span id="case-weight"></span> для всех вариантов. Контрольная группа не подтверждена.</p>
 <div class="scroll"><table><thead><tr>
-<th>Сценарий</th><th>Предложения</th><th>Номинальная стоимость</th><th>Прирост оборота</th><th>Выплата</th>
+<th>Цель подбора</th><th>Предложения</th><th>Номинальная стоимость</th><th>Прирост оборота</th>
+<th>Доход банка</th><th>Выплата</th><th>После выплат</th>
 <th>Оценка по формуле кейса</th></tr></thead><tbody id="scenarios"></tbody></table></div>
 </section>
 </main>
@@ -112,10 +113,10 @@ const render = () => {
   );
   const reached = new Map(rows.map((row) => [row.segment_id, row.clients]));
   const metrics = [
-    ["Предложения", count(sum(rows, "clients"))],
-    ["Клиенты с предложением", count([...reached.values()].reduce((a, b) => a + b, 0))],
+    ["Дополнительный доход банка", money(sum(rows, "incremental_margin"))],
+    ["Результат после выплат", money(sum(rows, "net_after_payout"))],
     ["Номинальная стоимость", money(sum(rows, "nominal_cost"))],
-    ["Сценарный прирост оборота", money(sum(rows, "incremental_turnover"))],
+    ["Клиенты с предложением", count([...reached.values()].reduce((a, b) => a + b, 0))],
   ];
   el("metrics").replaceChildren(...metrics.map(([label, value]) => {
     const card = document.createElement("div");
@@ -127,11 +128,11 @@ const render = () => {
     card.append(text, number);
     return card;
   }));
-  el("filter-status").textContent = "Найдено условий: " + count(rows.length);
+  el("filter-status").textContent = "Предложения клиентам: " + count(sum(rows, "clients"));
   setRows("policy", rows.map((row) =>
     [row.segment_id, row.name, count(row.clients), row.rate_pct + "%", money(row.nominal_cost),
-     money(row.incremental_turnover), money(row.expected_payout)]
-  ), 7);
+     money(row.incremental_turnover), money(row.incremental_margin), money(row.expected_payout)]
+  ), 8);
   setRows("profiles-body", data.segments.filter((row) => !segment || row.segment_id === segment)
     .map((row) => [row.segment_id, count(row.clients), money(row.mean_annual_spend),
                    decimal.format(row.mean_active_months), row.top_category || "—"]), 5);
@@ -139,11 +140,12 @@ const render = () => {
 addOptions("segment", data.segments.map((row) => row.segment_id));
 addOptions("category", [...new Set(data.policy.map((row) => row.name))].sort((a, b) => a.localeCompare(b, "ru")));
 el("budget").textContent = new Intl.NumberFormat("ru-RU", {style:"currency", currency:"RUB"}).format(data.budget);
+el("case-weight").textContent = decimal.format(data.case_score_weight);
 for (const id of ["segment", "category"]) el(id).addEventListener("change", render);
 setRows("scenarios", data.scenarios.map((row) =>
   [row.name, count(row.offers), money(row.nominal_cost), money(row.incremental_turnover),
-   money(row.expected_payout), money(row.score)]
-), 6);
+   money(row.incremental_margin), money(row.expected_payout), money(row.net_after_payout), money(row.case_score)]
+), 8);
 render();
 </script>
 </body></html>

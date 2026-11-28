@@ -16,6 +16,8 @@ from .segmentation.clustering import segment_clients
 from .segmented_report import write_dashboard
 from .uplift.estimation import campaign_panel, compare_methods, estimate_response
 
+CASE_PAYOUT_WEIGHT = 0.7
+
 
 def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     rules = json.loads((data / "offer_rules.json").read_text(encoding="utf-8"))
@@ -39,25 +41,28 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     horizon = rules["evaluation_horizon_months"]
     max_categories = rules["max_categories_per_client_month"]
     budget = float(annual.sum() * horizon / 12 * rules["budget_share_of_organic_spend"])
-    weight = rules["lambda_client_value_weight"]
+    alternative_weight = float(rules["lambda_client_value_weight"])
     candidates = build_candidates(annual, profiles, curve, allowed, horizon=horizon)
+    candidates["net_after_payout"] = candidates["incremental_margin"] - candidates["expected_payout"]
+    candidates["case_score"] = (
+        candidates["incremental_margin"] - CASE_PAYOUT_WEIGHT * candidates["expected_payout"]
+    )
+    limits = {"budget": budget, "max_categories": max_categories, "min_offers": min_offers}
+    policy = choose_policy(candidates, weight=0.0, **limits)
     scenarios = {
-        "Основной": choose_policy(
-            candidates, budget=budget, max_categories=max_categories, min_offers=min_offers, weight=weight
-        ),
-        "Вес 0,7": choose_policy(
-            candidates, budget=budget, max_categories=max_categories, min_offers=min_offers, weight=0.7
-        ),
+        "Максимум дохода банка": policy,
+        "Максимум после выплат": choose_policy(candidates, weight=1.0, **limits),
+        "Формула кейса (вес 0,7)": choose_policy(candidates, weight=CASE_PAYOUT_WEIGHT, **limits),
+        f"Вариант с весом {alternative_weight:g}".replace(".", ","): choose_policy(
+            candidates, weight=alternative_weight, **limits),
     }
     try:
         scenarios["Только 1%"] = choose_policy(
-            candidates.loc[candidates["rate_pct"].eq(1)], budget=budget, max_categories=max_categories,
-            min_offers=min_offers, weight=weight,
+            candidates.loc[candidates["rate_pct"].eq(1)], weight=0.0, **limits,
         )
     except ValueError:
         # A feasible main policy may use only combinations supported at other rates.
         pass
-    policy = scenarios["Основной"]
     submission = expand_policy(policy, profiles, max_categories=max_categories)
     if len(submission) < min_offers:
         raise ValueError("Selected policy has too few offers after expanding to clients.")
@@ -82,7 +87,9 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
     summary = {
         **audit,
         "budget": budget,
-        "score_weight": weight,
+        "objective": "bank_revenue",
+        "case_score_weight": CASE_PAYOUT_WEIGHT,
+        "alternative_score_weight": alternative_weight,
         "clients": len(profiles),
         "offers": len(submission),
         "reached_clients": int(submission["user_id"].nunique()),
@@ -99,7 +106,8 @@ def build_portfolio(data: Path, output: Path, *, min_offers: int) -> None:
                 "name": label,
                 "offers": int(selected["clients"].sum()),
                 **{name: float(selected[name].sum()) for name in [
-                    "nominal_cost", "incremental_turnover", "expected_payout", "score",
+                    "nominal_cost", "incremental_turnover", "incremental_margin", "expected_payout",
+                    "net_after_payout", "case_score",
                 ]},
             }
             for label, selected in scenarios.items()

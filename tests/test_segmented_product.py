@@ -24,6 +24,24 @@ def test_capped_portfolio_uses_same_categories_and_rates_for_all_members():
     assert policy["nominal_cost"].sum() == 100
 
 
+def test_bank_revenue_objective_can_prefer_fewer_clients():
+    candidates = pd.DataFrame([
+        ("S01", 10, 1, 2, 100, 80, 60),
+        ("S02", 10, 1, 100, 100, 70, 30),
+    ], columns=[
+        "segment_id", "category_id", "rate_pct", "clients", "nominal_cost",
+        "incremental_margin", "expected_payout",
+    ])
+    limits = {"budget": 100, "max_categories": 3, "min_offers": 0}
+    revenue = choose_policy(candidates, weight=0.0, **limits)
+    net = choose_policy(candidates, weight=1.0, **limits)
+
+    assert list(revenue["segment_id"]) == ["S01"]
+    assert revenue["objective_value"].iloc[0] == 80
+    assert list(net["segment_id"]) == ["S02"]
+    assert net["objective_value"].iloc[0] == 40
+
+
 def test_campaign_estimate_retains_zero_purchases_and_removes_reference_drift():
     users = pd.DataFrame({"user_id": range(1, 12), "segment_id": "S01"})
     categories = pd.DataFrame({"category_id": [10, 11]})
